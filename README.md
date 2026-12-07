@@ -215,7 +215,7 @@ Chaque tirage ajoute l'incertitude d'ici au scrutin, mesurée sur les président
 Le réglage `horizon` la retire pour revenir à la photo du jour. Mesures et limites : `docs/BACKTEST.md`.
 
 Polymarket n'est jamais converti en score. Après les simulations, chaque marché repondère les trajectoires
-qui réalisent son événement (victoire finale, vainqueur du premier tour, deuxième et troisième place,
+qui réalisent son événement (victoire finale, vainqueur du premier tour, deuxième, troisième et quatrième place,
 qualification), pour les candidats cotés ayant au moins dix occurrences simulées. Le rapport prix relatif /
 fréquence simulée est plafonné à [0,05 ; 20], puis élevé à la puissance `1 − (1 − part de Polymarket)²`
 (partagée entre les marchés du premier tour). Les multiplicateurs conservent la masse des trajectoires
@@ -223,8 +223,16 @@ comparées. Les prix bruts, le sous-ensemble comparé et la taille effective des
 Cette force est un réglage non validé : les univers de candidature diffèrent et les marchés peuvent déjà
 incorporer les sondages.
 
-Prix en direct : au chargement, la page relit les six tableaux Polymarket (`front-end/src/lib/liveMarket.js`)
-et relance le calcul avec ces prix. Le relevé de la nuit reste la référence archivée et sert de repli pour
+Marchés de score (`pipeline/score_markets.py`) : tranches de score d'un candidat (« Vote Share ») et
+dépassement de son score de 2022, repérés chaque nuit parmi les événements ouverts de l'étiquette
+`french-election`. Chaque trajectoire est repondérée selon la tranche où tombe le score simulé du candidat,
+même règle et même plafond. Ces marchés comptent ensemble pour un marché du premier tour ; ceux d'un même
+candidat se partagent sa part. Une liste qui totalise moins de 80 % ou plus de 120 %, ou de moins de 1 000 $
+de liquidité, est ignorée ; les autres sont ramenées à 100 %. Les tranches visent le score parmi tous les
+candidats : la comparaison est approximative dans une liste réduite.
+
+Prix en direct : au chargement, la page relit les sept tableaux Polymarket (`front-end/src/lib/liveMarket.js`)
+et les marchés de score repérés la nuit (`front-end/src/lib/scoreMarkets.js`), puis relance le calcul avec ces prix. Le relevé de la nuit reste la référence archivée et sert de repli pour
 chaque tableau que l'API ne renvoie pas dans les six secondes. Les autres sources ne changent qu'avec la collecte.
 
 Les intervalles sont les quantiles pondérés à 5 et 95 %. Le moteur du navigateur et
@@ -254,10 +262,12 @@ un export JSON inclut les observations exactes et les réglages du scénario.
   sont conservées dans `data/cache/google-trends.json` et les archives.
 - **Wikipédia** : https://wikimedia.org/api/rest_v1/metrics/pageviews/ ; API Pageviews de la
   Wikimedia Foundation, gratuite et sans clé, données CC0. Séries dans `data/cache/wikipedia.json`.
-- **Polymarket, marchés complémentaires** : vainqueur du premier tour, 2e et 3e place,
+- **Polymarket, marchés complémentaires** : vainqueur du premier tour, 2e, 3e et 4e place,
   qualification au second tour, présence sur le bulletin (API Gamma, `data/cache/polymarket-*.json`).
-  Les lignes de remplissage (« Candidate A », « Other ») sont écartées. Les quatre premiers
+  Les lignes de remplissage (« Candidate A », « Other ») sont écartées. Les cinq premiers
   repondèrent les simulations ; le dernier est consultatif.
+- **Polymarket, marchés de score** : tranches de score par candidat et dépassement du score de 2022
+  (résultats officiels du Conseil constitutionnel), `data/cache/polymarket-score-*.json`.
 - **Polymarket, historique complet** : prix quotidien de chaque marché depuis son ouverture
   (14 novembre 2025 pour la victoire), API publique `clob.polymarket.com/prices-history`.
   Un fichier par tableau dans `data/historique/polymarket/`, complété chaque nuit ; les marchés

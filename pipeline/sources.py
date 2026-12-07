@@ -23,6 +23,7 @@ MARKET_EVENTS = {
     "winner": ("french-presidential-election-first-round-winner", "Vainqueur du premier tour"),
     "second": ("french-presidential-election-first-round-2nd-place", "Deuxième place du premier tour"),
     "third": ("french-presidential-election-first-round-3rd-place", "Troisième place du premier tour"),
+    "fourth": ("french-presidential-election-first-round-4th-place", "Quatrième place du premier tour"),
     "advance": ("next-french-presidential-election-who-will-advance-to-the-2nd-round", "Qualification au second tour"),
     "ballot": ("2027-french-presidential-election-who-will-be-on-the-ballot", "Présence sur le bulletin de vote"),
 }

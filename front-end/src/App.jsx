@@ -8,6 +8,7 @@ import ShareCardPage from './components/ShareCardPage.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
 import { dateLabel } from './lib/format.js';
 import { fetchLiveMarkets, withLiveMarkets } from './lib/liveMarket.js';
+import { fetchLiveScoreMarkets } from './lib/scoreMarkets.js';
 
 const BAROMETER_URL = 'https://lhermyne.github.io/L_Hermyne/monitor_dashboard.html';
 const SITE_NAME = 'L’Hermyne - Présidentielle 2027';
@@ -92,9 +93,10 @@ export default function App() {
     // Le relevé de la nuit s'affiche dès que Polymarket tarde ; les prix du moment le remplacent à leur arrivée.
     const showWithLiveMarkets = nightly => {
       grace = setTimeout(() => show(nightly), LIVE_GRACE_MS);
-      live.then(markets => {
+      const scores = fetchLiveScoreMarkets(nightly.scoreMarkets, controller.signal).catch(() => null);
+      Promise.all([live, scores]).then(([markets, scoreMarkets]) => {
         clearTimeout(grace);
-        show(markets ? withLiveMarkets(nightly, markets) : nightly);
+        show(withLiveMarkets(nightly, markets, scoreMarkets));
       });
     };
 

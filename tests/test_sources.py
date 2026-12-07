@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
 import collect
 from sources import normalize_history, parse_market, parse_polls, slug, social_signals, parse_trends, merge_trends, trend_signals, barometer_window
+from score_markets import BEAT_2022, parse_bucket, parse_score_event, score_event_slugs
 from sources import parse_pageviews, wikipedia_signals, wikipedia_url, barometer_daily, market_history, recent_series, barometer_anchors
 
 HEADER = "sondage_id,institut,terrain_debut,terrain_fin,echantillon,tour,configuration,configuration_principale,echantillon_configuration,candidat,parti,score,url_source\n"
@@ -171,10 +172,10 @@ class SourceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=temporary_root) as directory:
             payload = json.dumps([{"slug": "x", "markets": [{"groupItemTitle": "A B", "outcomes": json.dumps(["Yes", "No"]),
                                                               "outcomePrices": json.dumps([.4, .6])}]}]).encode()
-            answers = [payload, RuntimeError("HTTP 500"), payload, payload, payload]
+            answers = [payload, RuntimeError("HTTP 500"), payload, payload, payload, payload]
             with patch.object(collect, "CACHE", Path(directory)), patch.object(collect, "fetch", side_effect=answers):
                 events = collect.collect_market_events("2026-11-05T06:00:00Z", False)
-            self.assertEqual(sorted(events), ["advance", "ballot", "third", "winner"])
+            self.assertEqual(sorted(events), ["advance", "ballot", "fourth", "third", "winner"])
             self.assertTrue(all(event["status"] == "ok" for event in events.values()))
 
     def test_wikipedia_partial_failure_keeps_other_series_and_cache(self):
@@ -192,6 +193,42 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(value["b"], {"2026-10-01": 40})
             self.assertEqual(status["status"], "ok")
             self.assertIn("1 article(s) non lus", status["error"])
+
+
+
+def gamma_market(name, price, **extra):
+    return {"groupItemTitle": name, "outcomes": json.dumps(["Yes", "No"]),
+            "outcomePrices": json.dumps([price, 1 - price]), "liquidity": "1000", **extra}
+
+
+class ScoreMarketTests(unittest.TestCase):
+    def test_bucket_labels(self):
+        self.assertEqual(parse_bucket("<12%"), (None, 12))
+        self.assertEqual(parse_bucket("12-15%"), (12, 15))
+        self.assertEqual(parse_bucket("24%+"), (24, None))
+        self.assertIsNone(parse_bucket("Other"))
+
+    def test_vote_share_buckets_are_sorted_and_closed_ones_dropped(self):
+        raw = [{"slug": "french-presidential-election-first-round-marine-le-pen-vote-share", "title": "Le Pen",
+                "markets": [gamma_market("28-31%", 0.3), gamma_market("<28%", 0.2), gamma_market("31%+", 0.5),
+                            gamma_market("40%+", 0.1, closed=True)]}]
+        [market] = parse_score_event(raw, "2026-12-07T04:00:00Z")
+        self.assertEqual(market["candidate"], "marine-le-pen")
+        self.assertEqual([(b["lower"], b["upper"]) for b in market["buckets"]], [(None, 28), (28, 31), (31, None)])
+        self.assertEqual(market["liquidity"], 3000)
+
+    def test_beat_2022_uses_the_official_2022_score(self):
+        raw = {"slug": BEAT_2022, "markets": [gamma_market("Éric Zemmour", 0.1), gamma_market("Teddy Riner", 0.5)]}
+        [market] = parse_score_event(raw, "2026-12-07T04:00:00Z")
+        self.assertEqual(market["candidate"], "eric-zemmour")
+        self.assertEqual(market["buckets"][1]["lower"], 7.07)
+        self.assertAlmostEqual(market["buckets"][0]["probability"], 90)
+        self.assertEqual(market["liquidity"], 1000)
+
+    def test_score_events_are_found_among_open_events(self):
+        pages = [[{"slug": "french-presidential-election-first-round-david-lisnard-vote-share"}, {"slug": "other"}],
+                 [{"slug": BEAT_2022}, "invalid"]]
+        self.assertEqual(score_event_slugs(pages), sorted([BEAT_2022, "french-presidential-election-first-round-david-lisnard-vote-share"]))
 
 
 if __name__ == "__main__":

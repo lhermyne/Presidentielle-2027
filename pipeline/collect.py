@@ -17,6 +17,7 @@ from sources import (ATTRIBUTION, BAROMETER_BASE, GAMMA_EVENTS, MARKET_EVENTS, M
                      merge_pageviews, parse_pageviews, wikipedia_signals, wikipedia_url,
                      barometer_anchors, barometer_daily, market_history, recent_series, _history_dates)
 from market_history import collect_market_history, fill_history, long_series
+from score_markets import TAG_EVENTS, discover_score_events, event_url, parse_score_event
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -107,6 +108,27 @@ def collect_market_events(captured_at, offline):
     return events
 
 
+def collect_score_markets(captured_at, offline):
+    """Marchés de score repérés chaque nuit ; sans repérage possible, les derniers relevés en cache servent."""
+    statuses, slugs = [], None
+    if not offline:
+        try:
+            slugs = discover_score_events(fetch)
+        except Exception as error:
+            statuses.append({"id": "polymarket-scores", "title": "Polymarket · repérage des marchés de score",
+                             "url": TAG_EVENTS.format(offset=0), "attemptedAt": captured_at,
+                             "status": "unavailable", "fetchedAt": None, "error": str(error)[:300]})
+    if slugs is None:
+        slugs = sorted(path.stem.removeprefix("polymarket-score-") for path in CACHE.glob("polymarket-score-*.json"))
+    markets = []
+    for event_slug in slugs:
+        data, status = collect_source(f"polymarket-score-{event_slug}", f"Polymarket · {event_slug}", event_url(event_slug),
+            lambda raw: parse_score_event(json.loads(raw), captured_at), captured_at, offline)
+        statuses.append(status)
+        markets += [{**market, "status": status["status"], "fetchedAt": status["fetchedAt"]} for market in data or []]
+    return markets, statuses
+
+
 def collect_wikipedia(candidates, as_of, captured_at, offline, pause=1.0, history_days=160):
     """Une requête par personnalité ; un échec isolé ne supprime pas les autres séries."""
     path = CACHE / "wikipedia.json"
@@ -182,6 +204,8 @@ def main():
         lambda raw: parse_market(json.loads(raw), captured_at), captured_at, args.offline)
     statuses.append(status)
     market_events = collect_market_events(captured_at, args.offline)
+    score_markets, score_statuses = collect_score_markets(captured_at, args.offline)
+    statuses += score_statuses
     history_statuses = collect_market_history(fetch, MARKET_HISTORY, captured_at, args.offline)
     trends_data, trends_status = collect_source("google-trends", "Google Trends · recherches en hausse", TRENDS_URL,
         parse_trends, captured_at, args.offline)
@@ -196,7 +220,7 @@ def main():
     statuses.append(wikipedia_status)
     result = {"schemaVersion": 1, "generatedAt": captured_at, "asOf": as_of,
               "candidates": candidates, "polls": poll_data["polls"],
-              "social": social_signals(histories, as_of, barometer_anchors(as_of)), "market": market_data, "marketEvents": market_events,
+              "social": social_signals(histories, as_of, barometer_anchors(as_of)), "market": market_data, "marketEvents": market_events, "scoreMarkets": score_markets,
               "trends": trend_signals(trends_data, candidates, as_of, trends_status.get("fetchedAt")),
               "wikipedia": wikipedia_signals(pageviews, as_of, wikipedia_status.get("fetchedAt")),
               "history": {"polymarket": fill_history(market_history(archived_market_snapshots(as_of, market_data), as_of),

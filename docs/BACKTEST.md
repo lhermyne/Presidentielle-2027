@@ -126,7 +126,8 @@ Deux cases ne sont pas mesurées et sont signalées comme hypothèses dans le fi
 Aucun historique exploitable pour une présidentielle passée. Pour 2027, l'historique quotidien complet de chaque
 marché est désormais conservé (`data/historique/polymarket/`, victoire depuis le 14 novembre 2025) : il permettra
 de tester si les mouvements du marché précèdent ceux des sondages. Le marché n'est plus converti en score :
-il repondère les simulations selon ses probabilités (victoire, places, qualification).
+il repondère les simulations selon ses probabilités (victoire, places jusqu'à la quatrième, qualification,
+tranches de score). Les marchés de score n'ont aucun historique conservé : leur effet n'est pas testé.
 Sa force reste un réglage, non validé.
 
 ## Ce qui reste à faire
