@@ -323,6 +323,46 @@ test('the qualification and place markets reweight the simulations they describe
   assert.ok(places.rows.find(row => row.id === 'd').corrections.polymarket > 0);
 });
 
+test('the fourth place market reweights the simulations where its favourite finishes fourth', () => {
+  const data = addSignals(dataset([...firstRound, ...completeDuels()]));
+  const stamp = `${data.asOf}T12:00:00Z`;
+  const settings = { simulations: 6000, uncertainty: 4 };
+  data.market = null;
+  const plain = forecast(data, key, settings);
+  data.marketEvents = { fourth: { capturedAt: stamp, markets: [{ id: 'a', probability: 60 }, { id: 'b', probability: 10 }, { id: 'c', probability: 15 }, { id: 'd', probability: 15 }] } };
+  const result = forecast(data, key, settings);
+  assert.ok(result.marketFusion.boards.find(item => item.id === 'fourth').active);
+  const score = (output, id) => output.rows.find(row => row.id === id).score;
+  assert.ok(score(result, 'a') < score(plain, 'a'));
+});
+
+test('a score market moves the simulated score of its candidate, an incoherent one is ignored', () => {
+  const data = addSignals(dataset([...firstRound, ...completeDuels()]));
+  const capturedAt = `${data.asOf}T12:00:00Z`;
+  const settings = { simulations: 6000, uncertainty: 4 };
+  const scoreMarket = (candidate, buckets, liquidity = 50000) => ({ id: `vote-share-${candidate}`, candidate, title: 'Score', capturedAt, liquidity,
+    buckets: buckets.map(([lower, upper, probability]) => ({ lower, upper, probability })) });
+  data.market = null;
+  const plain = forecast(data, key, settings);
+  data.scoreMarkets = [scoreMarket('c', [[null, 20, 10], [20, 25, 15], [25, null, 75]])];
+  const result = forecast(data, key, settings);
+  const score = (output, id) => output.rows.find(row => row.id === id).score;
+  assert.ok(result.marketFusion.active);
+  assert.ok(result.marketFusion.scores[0].active);
+  assert.ok(score(result, 'c') > score(plain, 'c') + 0.3);
+  assert.ok(result.rows.find(row => row.id === 'c').corrections.polymarket > 0);
+  assert.ok(Math.abs(result.rows.reduce((total, row) => total + row.score, 0) - 100) < 1e-6);
+  // Prix totalisant 150 %, liquidité trop faible, candidat hors liste : aucun effet.
+  data.scoreMarkets = [
+    scoreMarket('c', [[null, 20, 50], [20, 25, 50], [25, null, 50]]),
+    scoreMarket('b', [[null, 20, 10], [20, null, 90]], 200),
+    scoreMarket('z', [[null, 20, 10], [20, null, 90]]),
+  ];
+  const ignored = forecast(data, key, settings);
+  assert.equal(ignored.marketFusion.active, false);
+  assert.equal(score(ignored, 'c'), score(plain, 'c'));
+});
+
 const trueSupport = { a: 40, b: 30, c: 20, d: 10 };
 const listPoll = (id, ids) => {
   const total = ids.reduce((sum, candidate) => sum + trueSupport[candidate], 0);

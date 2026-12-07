@@ -1,7 +1,7 @@
 // Shared by browser and Actions. Signals retain their units and roles; the fusion is an explicit heuristic.
 import { hasTransferTable, transferScore } from './transfers.mjs';
 
-export const MODEL_VERSION = '0.15.0-shrinking-memory-experimental';
+export const MODEL_VERSION = '0.16.0-score-markets-experimental';
 export const SOURCE_IDS = Object.freeze(['polls', 'polymarket', 'barometer', 'wikipedia', 'trends']);
 export const SIGNAL_IDS = SOURCE_IDS;
 export const DYNAMIC_IDS = Object.freeze(['barometer', 'wikipedia', 'trends']);
@@ -46,8 +46,11 @@ export const SAME_PARTY_REPORTS = Object.freeze({
   'olivier-faure': 'francois-hollande', 'segolene-royal': 'francois-hollande', 'jerome-guedj': 'francois-hollande', 'karim-bouamrane': 'francois-hollande',
 });
 // Polymarket donne des probabilités : chaque marché repondère les simulations selon l'événement qu'il décrit
-// (victoire finale, vainqueur du premier tour, deuxième et troisième place, qualification).
-const MARKET_BOARD_IDS = Object.freeze(['president', 'winner', 'second', 'third', 'advance']);
+// (victoire finale, vainqueur du premier tour, deuxième, troisième et quatrième place, qualification).
+const MARKET_BOARD_IDS = Object.freeze(['president', 'winner', 'second', 'third', 'fourth', 'advance']);
+// Marchés de score : loi du score d'un candidat découpée en tranches. Une liste trop peu liquide, ou dont les prix
+// s'écartent trop de 100 % (marché incohérent), est ignorée ; les autres sont ramenées à 100 %.
+export const SCORE_MARKET = Object.freeze({ minTotal: 80, maxTotal: 120, minLiquidity: 1000, minDraws: 10 });
 // Évite qu'un écart entre deux probabilités infimes pèse lourd : un petit candidat reste neutre.
 const MARKET_FLOOR = 0.02;
 // Dates officielles du scrutin (Conseil des ministres du 1er juillet 2026).
@@ -444,8 +447,23 @@ const MARKET_BOARDS = Object.freeze({
   winner: { label: 'Vainqueur du premier tour', concerned: draw => [draw.first] },
   second: { label: 'Deuxième place', concerned: draw => [draw.second] },
   third: { label: 'Troisième place', concerned: draw => draw.third === undefined ? [] : [draw.third] },
+  fourth: { label: 'Quatrième place', concerned: draw => draw.fourth === undefined ? [] : [draw.fourth] },
   advance: { label: 'Qualification au second tour', concerned: draw => [draw.first, draw.second] },
 });
+
+// Marchés de score des candidats de la liste, récents, liquides et cohérents, prix ramenés à 100 %.
+function scoreMarketsFor(data, ids) {
+  const { minTotal, maxTotal, minLiquidity } = SCORE_MARKET;
+  return (data.scoreMarkets ?? []).flatMap(market => {
+    const buckets = market.buckets ?? [];
+    const total = sum(buckets.map(bucket => bucket.probability));
+    const usable = ids.includes(market.candidate) && recentMarket(data.asOf, market) && market.liquidity >= minLiquidity &&
+      buckets.length >= 2 && total >= minTotal && total <= maxTotal;
+    if (!usable) return [];
+    return [{ id: market.id, candidate: market.candidate, title: market.title, url: market.url,
+      latest: market.capturedAt.slice(0, 10), buckets: buckets.map(bucket => ({ ...bucket, probability: bucket.probability / total })) }];
+  });
+}
 
 // Dernier terrain où chaque candidat a été testé : point de départ de ses dynamiques.
 function latestFieldDates(data) {
@@ -523,9 +541,10 @@ export function sourceComponents(data, ids, halfLife = referenceHalfLife(data.as
     const prices = Object.fromEntries(ids.filter(id => id in allPrices).map(id => [id, allPrices[id]]));
     if (Object.keys(prices).length >= 2 && sum(Object.values(prices)) > 0) boards[key] = { prices, latest: source.capturedAt.slice(0, 10) };
   }
-  if (Object.keys(boards).length) components.polymarket = { available: true, boards, prices: boards.president?.prices ?? {},
-    latest: Object.values(boards).map(board => board.latest).sort().at(-1),
-    reason: 'Anticipations des marchés (victoire finale, vainqueur du premier tour, deuxième et troisième place, qualification). Chaque marché repondère les simulations selon l’écart entre son prix et la fréquence simulée.' };
+  const scores = scoreMarketsFor(data, ids);
+  if (Object.keys(boards).length || scores.length) components.polymarket = { available: true, boards, scores, prices: boards.president?.prices ?? {},
+    latest: [...Object.values(boards), ...scores].map(board => board.latest).sort().at(-1),
+    reason: 'Anticipations des marchés (victoire finale, vainqueur du premier tour, deuxième, troisième et quatrième place, qualification, tranches de score). Chaque marché repondère les simulations selon l’écart entre son prix et la fréquence simulée.' };
   if (recent(data.asOf, data.wikipedia?.asOf, 3)) {
     const periods = {};
     for (const id of ids) {
@@ -556,6 +575,37 @@ function weightedQuantile(samples, probability, totalWeight) {
   return samples.at(-1)?.[0] ?? 0;
 }
 
+const bucketIndex = (buckets, score) => buckets.findIndex(bucket =>
+  (bucket.lower === null || score >= bucket.lower) && (bucket.upper === null || score < bucket.upper));
+
+// Part des simulations dans chaque tranche d'un marché de score : seules les tranches assez simulées sont comparées.
+function prepareScoreMarket(market, ids, trajectories) {
+  const index = ids.indexOf(market.candidate);
+  const bucketOf = draw => bucketIndex(market.buckets, draw.scores[index]);
+  const frequency = market.buckets.map(() => 0);
+  for (const draw of trajectories) {
+    const bucket = bucketOf(draw);
+    if (bucket >= 0) frequency[bucket]++;
+  }
+  const compared = market.buckets.map((_, bucket) => bucket).filter(bucket => frequency[bucket] >= SCORE_MARKET.minDraws);
+  const marketTotal = sum(compared.map(bucket => market.buckets[bucket].probability));
+  return { market, bucketOf, frequency, compared, marketTotal, active: compared.length >= 2 && marketTotal > 0 };
+}
+
+// Même règle que les autres marchés : rapport plafonné, élevé à l'exposant, masse totale conservée.
+function scoreFactors(item, exponent, draws) {
+  const { market, frequency, compared, marketTotal } = item;
+  const modelTotal = sum(compared.map(bucket => frequency[bucket]));
+  const raw = new Map(compared.map(bucket => {
+    const ratio = (market.buckets[bucket].probability / marketTotal) / (frequency[bucket] / modelTotal);
+    return [bucket, Math.pow(clamp(ratio, 0.05, 20), exponent)];
+  }));
+  const average = sum(compared.map(bucket => frequency[bucket] * raw.get(bucket))) / modelTotal;
+  item.factors = market.buckets.map((_, bucket) => raw.has(bucket) ? raw.get(bucket) / average : 1);
+  item.buckets = market.buckets.map((bucket, index) => ({ lower: bucket.lower, upper: bucket.upper,
+    market: bucket.probability * 100, model: frequency[index] / draws * 100, compared: raw.has(index) }));
+}
+
 // Market prices describe a different candidate universe and are not independent
 // observations. This is an explicit, capped sensitivity heuristic, not Bayes fitting.
 // L'influence est partagée entre les marchés actifs : ils se recoupent, ils ne s'additionnent pas.
@@ -573,10 +623,16 @@ function marketBoards(ids, trajectories, component, influence) {
     const marketTotal = sum(compared.map(id => prices[id]));
     return [{ key, board, prices, frequency, compared, marketTotal, active: compared.length >= 2 && marketTotal > 0 }];
   });
+  const scorePrepared = (component.scores ?? []).map(market => prepareScoreMarket(market, ids, trajectories));
   const active = prepared.filter(item => item.active);
-  if (!active.length) return inactive('Pas assez de candidats cotés et simulés : aucun effet forcé du marché.');
+  const scoreActive = scorePrepared.filter(item => item.active);
+  if (!active.length && !scoreActive.length) return inactive('Pas assez de candidats cotés et simulés : aucun effet forcé du marché.');
   // La victoire finale est une information à part ; les marchés du premier tour se recoupent et se partagent la force.
-  const firstRoundBoards = active.filter(item => item.key !== 'president').length;
+  // Les marchés de score comptent ensemble pour un seul marché, et ceux d'un même candidat se partagent sa part.
+  const firstRoundBoards = active.filter(item => item.key !== 'president').length + (scoreActive.length ? 1 : 0);
+  const marketsPerCandidate = new Map();
+  for (const item of scoreActive) marketsPerCandidate.set(item.market.candidate, (marketsPerCandidate.get(item.market.candidate) ?? 0) + 1);
+  for (const item of scoreActive) scoreFactors(item, influence / firstRoundBoards / marketsPerCandidate.get(item.market.candidate), trajectories.length);
   for (const item of active) {
     const exponent = item.key === 'president' ? influence : influence / firstRoundBoards;
     const total = sum(item.compared.map(id => item.frequency[id]));
@@ -586,17 +642,25 @@ function marketBoards(ids, trajectories, component, influence) {
     const average = sum(item.compared.map(id => item.frequency[id] * raw[id])) / total;
     item.factors = Object.fromEntries(ids.map(id => [id, item.compared.includes(id) ? raw[id] / average : 1]));
   }
-  const weightOf = draw => active.reduce((weight, item) => {
+  const boardWeight = draw => active.reduce((weight, item) => {
     const concerned = item.board.concerned(draw);
     if (!concerned.length) return weight;
     return weight * Math.exp(sum(concerned.map(index => Math.log(item.factors[ids[index]]))) / concerned.length);
   }, 1);
+  const scoreWeight = draw => scoreActive.reduce((weight, item) => {
+    const bucket = item.bucketOf(draw);
+    return bucket >= 0 ? weight * item.factors[bucket] : weight;
+  }, 1);
+  const weightOf = draw => boardWeight(draw) * scoreWeight(draw);
   const lead = active.find(item => item.key === 'president') ?? active[0];
-  const compared = ids.filter(id => active.some(item => item.compared.includes(id)));
-  return { weightOf, fusion: { active: true, factors: lead.factors, compared, excluded: ids.filter(id => !compared.includes(id)),
-    marketShares: lead.marketShares, modelShares: lead.modelShares,
+  const compared = ids.filter(id => active.some(item => item.compared.includes(id)) || scoreActive.some(item => item.market.candidate === id));
+  const count = active.length + scoreActive.length;
+  return { weightOf, fusion: { active: true, factors: lead?.factors ?? neutral, compared, excluded: ids.filter(id => !compared.includes(id)),
+    marketShares: lead?.marketShares ?? {}, modelShares: lead?.modelShares ?? {},
     boards: prepared.map(({ key, board, active: isActive, compared: list }) => ({ id: key, label: board.label, active: isActive, compared: list })),
-    reason: `${active.length} marché${active.length > 1 ? 's' : ''} comparé${active.length > 1 ? 's' : ''} aux fréquences simulées, uniquement entre candidats cotés et simulés au moins 10 fois. Rapport plafonné entre 0,05 et 20, élevé à l’influence de Polymarket partagée entre les marchés actifs ; masse totale conservée.` } };
+    scores: scorePrepared.map(item => ({ id: item.market.id, candidate: item.market.candidate, title: item.market.title,
+      url: item.market.url, active: item.active, buckets: item.buckets ?? [] })),
+    reason: `${count} marché${count > 1 ? 's' : ''} comparé${count > 1 ? 's' : ''} aux fréquences simulées, uniquement entre candidats ou tranches de score simulés au moins 10 fois. Rapport plafonné entre 0,05 et 20, élevé à l’influence de Polymarket partagée entre les marchés actifs ; masse totale conservée.` } };
 }
 
 export function runoffEstimates(data, ids, settings = DEFAULT_SETTINGS) {
@@ -736,7 +800,7 @@ export function forecast(data, configurationId, rawSettings = {}) {
       });
       const total = sum(raw);
       const scores = raw.map(x => x * 100 / total);
-      const [first, second, third] = ids.map((_, index) => index).sort((a, b) => scores[b] - scores[a]);
+      const [first, second, third, fourth] = ids.map((_, index) => index).sort((a, b) => scores[b] - scores[a]);
       const key = scores[first] > 50 ? null : candidateKey([ids[first], ids[second]]);
       const duel = key ? duels[key] : null;
       let winner = key ? null : first;
@@ -756,7 +820,7 @@ export function forecast(data, configurationId, rawSettings = {}) {
         runoff = clamp(expected + normal() * Math.hypot(transfers.spread, settings.uncertainty, runoffHorizon), 0, 100);
       }
       if (runoff !== null) winner = runoff > 50 ? first : second;
-      draws.push({ scores, first, second, third, winner, key, runoff });
+      draws.push({ scores, first, second, third, fourth, winner, key, runoff });
     }
     return draws;
   };

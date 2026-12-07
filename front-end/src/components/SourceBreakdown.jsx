@@ -90,6 +90,54 @@ function ForecastEffects({ result, names }) {
   );
 }
 
+function bucketLabel(bucket) {
+  const bound = value => `${value.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %`;
+  if (bucket.lower === null) return `Moins de ${bound(bucket.upper)}`;
+  if (bucket.upper === null) return `${bound(bucket.lower)} et plus`;
+  return `${bound(bucket.lower)} à ${bound(bucket.upper)}`;
+}
+
+function ScoreMarketTable({ market, name }) {
+  return (
+    <>
+      <p className="source-caption">
+        <a href={market.url} target="_blank" rel="noreferrer"><strong>{name}</strong> · {market.title}</a>
+        {market.active ? '' : ' · sans effet (tranches trop peu simulées)'}
+      </p>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={`${name} : ${market.title}`}>
+        <table>
+          <thead><tr><th scope="col">Tranche</th><th scope="col">Polymarket</th><th scope="col">Simulé</th></tr></thead>
+          <tbody>
+            {market.buckets.map(bucket => (
+              <tr key={`${bucket.lower}-${bucket.upper}`}>
+                <th scope="row">{bucketLabel(bucket)}</th>
+                <td>{percent(bucket.market)}</td>
+                <td>{percent(bucket.model)}{bucket.compared ? '' : ' *'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function ScoreMarkets({ result, names }) {
+  const markets = result?.marketFusion?.scores ?? [];
+  if (!markets.length) return null;
+  return (
+    <>
+      <h2 className="signal-heading">Marchés de score</h2>
+      <p className="metric-description">
+        Probabilités Polymarket que le candidat finisse dans chaque tranche, ramenées à 100 %, face à la part des simulations
+        qui y tombent avant l’effet du marché (« Simulé »). Les simulations sont repondérées vers le marché, comme pour les places. * Tranche simulée moins de 10 fois : non comparée.
+        Un marché dont les prix totalisent moins de 80 % ou plus de 120 %, ou de moins de 1 000 $ de liquidité, est ignoré.
+      </p>
+      {markets.map(market => <ScoreMarketTable key={market.id} market={market} name={names[market.candidate] ?? market.candidate} />)}
+    </>
+  );
+}
+
 function WikipediaDynamics({ result, names }) {
   const periods = result?.sourceMix?.wikipedia?.periods ?? {};
   const rows = Object.entries(periods).sort((a, b) => b[1].dynamic - a[1].dynamic);
@@ -131,7 +179,7 @@ export default function SourceBreakdown({ result, data }) {
     <section className="source-breakdown">
       <details key={result?.error ? 'signals' : 'forecast'} open={Boolean(result?.error)}>
         <summary>Vérifier l’effet de chaque source et consulter les dynamiques</summary>
-        {result?.rows?.length > 0 && <><ForecastEffects result={result} names={names} /><UncertaintyTable rows={result.rows} /></>}
+        {result?.rows?.length > 0 && <><ForecastEffects result={result} names={names} /><ScoreMarkets result={result} names={names} /><UncertaintyTable rows={result.rows} /></>}
         <h2 className="signal-heading">Dynamique du baromètre</h2>
         <p className="metric-description">
           Dynamique pondérée en ‰ sur les {barometer?.windowDays ?? '—'} derniers jours, la mémoire des sondages : c’est elle qui donne le bonus ou malus.

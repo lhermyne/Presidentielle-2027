@@ -3,8 +3,8 @@
 // que l'API ne renvoie pas, et pour tous si elle ne répond pas à temps.
 // Même lecture que pipeline/sources.py (parse_market), pour que le modèle reçoive les mêmes champs.
 
-const GAMMA_EVENTS = 'https://gamma-api.polymarket.com/events?slug=';
-const TIMEOUT_MS = 6000;
+export const GAMMA_EVENTS = 'https://gamma-api.polymarket.com/events?slug=';
+export const TIMEOUT_MS = 6000;
 
 // Clé du tableau dans les données, événement Polymarket, titre affiché.
 export const LIVE_BOARDS = Object.freeze([
@@ -12,6 +12,7 @@ export const LIVE_BOARDS = Object.freeze([
   { key: 'winner', slug: 'french-presidential-election-first-round-winner', title: 'Vainqueur du premier tour' },
   { key: 'second', slug: 'french-presidential-election-first-round-2nd-place', title: 'Deuxième place du premier tour' },
   { key: 'third', slug: 'french-presidential-election-first-round-3rd-place', title: 'Troisième place du premier tour' },
+  { key: 'fourth', slug: 'french-presidential-election-first-round-4th-place', title: 'Quatrième place du premier tour' },
   { key: 'advance', slug: 'next-french-presidential-election-who-will-advance-to-the-2nd-round', title: 'Qualification au second tour' },
   { key: 'ballot', slug: '2027-french-presidential-election-who-will-be-on-the-ballot', title: 'Présence sur le bulletin de vote' },
 ]);
@@ -19,7 +20,7 @@ export const LIVE_BOARDS = Object.freeze([
 // Lignes de remplissage de Polymarket (« Candidate A », « Other ») : jamais un vrai candidat.
 const PLACEHOLDER = /^(candidate [a-z]+|other|autre)$/i;
 
-function slug(value) {
+export function slug(value) {
   return value
     .toLocaleLowerCase('fr')
     .normalize('NFKD')
@@ -28,7 +29,7 @@ function slug(value) {
     .replace(/^-+|-+$/g, '');
 }
 
-function number(value) {
+export function number(value) {
   const parsed = Number.parseFloat(String(value ?? '').replace(',', '.'));
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -37,7 +38,7 @@ function parseList(value) {
   return typeof value === 'string' ? JSON.parse(value) : value;
 }
 
-function yesPrice(market) {
+export function yesPrice(market) {
   try {
     const outcomes = parseList(market.outcomes ?? []);
     const prices = parseList(market.outcomePrices ?? []);
@@ -107,17 +108,28 @@ export async function fetchLiveMarkets(signal) {
   return { capturedAt, boards };
 }
 
+// Marchés de score du relevé, remplacés par ceux lus en direct pour chaque événement qui a répondu.
+function mergeScoreMarkets(nightly, live) {
+  if (!live?.markets.length) return nightly;
+  const events = new Set(live.markets.map(market => market.event));
+  return [...(nightly ?? []).filter(market => !events.has(market.event)), ...live.markets];
+}
+
 // Données de la nuit dans lesquelles les tableaux lus en direct remplacent ceux du relevé.
-export function withLiveMarkets(data, live) {
-  const { president, ...events } = live.boards;
+export function withLiveMarkets(data, live, liveScores = null) {
+  if (!live && !liveScores?.markets.length) return data;
+  const { president, ...events } = live?.boards ?? {};
   const marketEvents = { ...(data.marketEvents ?? {}) };
   for (const [key, board] of Object.entries(events)) {
     marketEvents[key] = { ...board, status: 'live', fetchedAt: live.capturedAt };
   }
+  const boards = Object.keys(live?.boards ?? {});
+  if (liveScores?.markets.length) boards.push('scores');
   return {
     ...data,
     market: president ?? data.market,
     marketEvents,
-    liveMarket: { capturedAt: live.capturedAt, boards: Object.keys(live.boards) },
+    scoreMarkets: mergeScoreMarkets(data.scoreMarkets, liveScores),
+    liveMarket: { capturedAt: live?.capturedAt ?? liveScores.capturedAt, boards },
   };
 }
