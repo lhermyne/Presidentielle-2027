@@ -53,8 +53,8 @@ const MARKET_BOARD_IDS = Object.freeze(['president', 'winner', 'second', 'third'
 export const SCORE_MARKET = Object.freeze({ minTotal: 80, maxTotal: 120, minLiquidity: 1000, minDraws: 10 });
 // Évite qu'un écart entre deux probabilités infimes pèse lourd : un petit candidat reste neutre.
 const MARKET_FLOOR = 0.02;
-// Dates officielles du scrutin (Conseil des ministres du 1er juillet 2026).
-export const ELECTION = Object.freeze({ firstRound: '2027-04-18', secondRound: '2027-05-02' });
+// Dates annoncées par l’Élysée le 23 décembre 2026.
+export const ELECTION = Object.freeze({ firstRound: '2027-04-11', secondRound: '2027-04-25' });
 // Écart-type, en points, entre la moyenne des sondages et le résultat du premier tour selon l'échéance.
 // Mesuré sur les présidentielles 2002 à 2022 (backtest/echeance.py) : environ 2 points la veille, près de 7 points à
 // plus de six mois, proportionnellement moins sous 10 %. Les intervalles à 90 % qui en découlent contiennent

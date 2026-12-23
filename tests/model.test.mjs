@@ -64,8 +64,8 @@ const wikipediaSignals = (data, dynamics) => ({
       age < 7 ? 1000 * Math.exp(dynamic) : 1000,
     ]))])) },
 });
-// Au 20 octobre 2026 (180 jours du vote), la mémoire de référence est de 25 jours : la fenêtre du baromètre part du 25 septembre.
-const BAROMETER_START = '2026-09-25';
+// Au 20 octobre 2026 (173 jours du vote), la mémoire de référence est de 24 jours : la fenêtre du baromètre part du 26 septembre.
+const BAROMETER_START = '2026-09-26';
 const addSignals = data => ({ ...data,
   social: { asOf: data.asOf, windows: { [BAROMETER_START]: { anchor: BAROMETER_START, signals: { a: {score:1,coverage:4}, b: {score:-2,coverage:4}, c: {score:0,coverage:2}, d: {score:60,coverage:4} } } }, signals: { a: { barometerScore: 1, barometerCoverage: 4 }, b: { barometerScore: -2, barometerCoverage: 4 }, c: { barometerScore: 0, barometerCoverage: 2 }, d: { barometerScore: 100, barometerCoverage: 4 } } },
   market: { capturedAt: `${data.asOf}T12:00:00Z`, markets: [{ id: 'a', probability: 5 }, { id: 'b', probability: 80 }, { id: 'c', probability: 10 }, { id: 'd', probability: 5 }] },
@@ -208,10 +208,10 @@ test('60 per mille with x2 gives about a 12 percent relative boost, not twelve p
 
 test('the reference memory shrinks by one day every ten days, down to 7 days on election eve', () => {
   assert.equal(referenceHalfLife('2026-11-10'), 22);
-  assert.equal(referenceHalfLife('2027-01-18'), 16);
-  assert.equal(referenceHalfLife('2027-04-17'), 7);
-  assert.equal(referenceHalfLife('2027-05-01'), 7);
-  assert.equal(settingsFrom({}, '2027-01-18').halfLife, 16);
+  assert.equal(referenceHalfLife('2027-01-18'), 15);
+  assert.equal(referenceHalfLife('2027-04-10'), 7);
+  assert.equal(referenceHalfLife('2027-04-12'), 7);
+  assert.equal(settingsFrom({}, '2027-01-18').halfLife, 15);
   assert.equal(settingsFrom({ halfLife: 30 }, '2027-01-18').halfLife, 30);
   assert.equal(barometerWindowDays(3), 7);
   assert.equal(barometerWindowDays(60), 30);
@@ -546,7 +546,7 @@ test('the election horizon widens the intervals and removes false certainties', 
   const row = (result, id) => result.rows.find(item => item.id === id);
   const today = run(false);
   const election = run(true);
-  assert.ok(election.election.daysToElection > 150);
+  assert.deepEqual(election.election, { firstRound: '2027-04-11', secondRound: '2027-04-25', daysToElection: 173 });
   assert.ok(row(election, 'a').upper - row(election, 'a').lower > 3 * (row(today, 'a').upper - row(today, 'a').lower));
   assert.ok(row(election, 'a').today.upper - row(election, 'a').today.lower < 5);
   assert.equal(row(today, 'b').qualification, 0);
