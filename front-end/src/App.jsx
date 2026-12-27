@@ -11,7 +11,7 @@ import { fetchLiveMarkets, withLiveMarkets } from './lib/liveMarket.js';
 import { fetchLiveScoreMarkets } from './lib/scoreMarkets.js';
 
 const BAROMETER_URL = 'https://lhermyne.github.io/L_Hermyne/monitor_dashboard.html';
-const SITE_NAME = 'L’Hermyne - Présidentielle 2027';
+const SITE_NAME = 'Ł’ᚺЄᚱᛗᛉИЄ - Présidentielle 2027';
 const PAGE_TITLES = { '/sources': 'Les sources', '/methode': 'La méthode' };
 // Attente maximale des prix Polymarket du moment avant d'afficher le relevé de la nuit.
 const LIVE_GRACE_MS = 1500;
@@ -36,7 +36,7 @@ function Header({ onOpenLab }) {
     <header className="site-header">
       <div className="header-inner">
         <Link className="brand" to="/" aria-label={`${SITE_NAME}, accueil`}>
-          <span>L’Hermyne</span>
+          <span>Ł’ᚺЄᚱᛗᛉИЄ</span>
           <span className="brand-separator" aria-hidden="true"> - </span>
           <span className="brand-subtitle">Présidentielle 2027</span>
         </Link>
@@ -63,7 +63,7 @@ function Header({ onOpenLab }) {
 function Footer({ data }) {
   return (
     <footer className="site-footer">
-      <span>Sondages Sondax (CC BY-SA 4.0), Polymarket, baromètre L’Hermyne et Wikimedia.</span>
+      <span>Sondages Sondax (CC BY-SA 4.0), Polymarket, baromètre Ł’ᚺЄᚱᛗᛉИЄ et Wikimedia.</span>
       <span className="footer-links">
         {data && <span>Données du {dateLabel(data.asOf)}</span>}
         <Link to="/sources">Sources</Link>

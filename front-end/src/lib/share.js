@@ -1,5 +1,5 @@
 const IMAGE_NAME = 'lhermyne-presidentielle-2027.png';
-const TITLE = 'L’Hermyne - Présidentielle 2027';
+const TITLE = 'Ł’ᚺЄᚱᛗᛉИЄ - Présidentielle 2027';
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);

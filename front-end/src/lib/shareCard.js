@@ -176,7 +176,7 @@ function drawTexts(context, asOf) {
   context.textAlign = 'left';
   context.fillStyle = COLORS.ink;
   context.font = `500 26px ${DISPLAY_FONT}`;
-  context.fillText('L’Hermyne - Présidentielle 2027', SIDE_MARGIN, 62);
+  context.fillText('Ł’ᚺЄᚱᛗᛉИЄ - Présidentielle 2027', SIDE_MARGIN, 62);
 
   context.textAlign = 'right';
   context.fillStyle = COLORS.soft;

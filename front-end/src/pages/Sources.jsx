@@ -19,7 +19,7 @@ function sourceDescription(source, data) {
     case 'polls':
       return 'Collecte automatique du CSV Sondax, agrégateur de résultats publiés par les instituts. Chaque enquête conserve son document source ; configurations et duels restent séparés.';
     case 'barometer':
-      return 'Le baromètre L’Hermyne suit les abonnés des personnalités sur quatre réseaux. Sa dynamique pondérée ajuste le socle sondé ; elle n’est pas une chance de victoire.';
+      return 'Le baromètre Ł’ᚺЄᚱᛗᛉИЄ suit les abonnés des personnalités sur quatre réseaux. Sa dynamique pondérée ajuste le socle sondé ; elle n’est pas une chance de victoire.';
     case 'polymarket':
       return 'Prix de victoire finale lus directement dans l’API publique Gamma. Ils repondèrent les trajectoires simulées ; aucun prix n’est transformé en intention de vote.';
     case 'wikipedia':
@@ -84,7 +84,7 @@ function SourceCard({ source, data }) {
       {source.attribution && <p className="attribution"><a href={source.attributionUrl} target="_blank" rel="noreferrer">{source.attribution}</a></p>}
       {source.error && source.status !== 'ok' && <p className="source-error">La collecte récente a échoué. Les dernières données réussies sont conservées.</p>}
       <a className="source-link" href={source.documentationUrl ?? source.url} target="_blank" rel="noreferrer">
-        {source.id === 'barometer' ? 'Ouvrir le baromètre L’Hermyne' : 'Consulter la source'} <ArrowUpRightIcon aria-hidden="true" size={16} />
+        {source.id === 'barometer' ? 'Ouvrir le baromètre Ł’ᚺЄᚱᛗᛉИЄ' : 'Consulter la source'} <ArrowUpRightIcon aria-hidden="true" size={16} />
       </a>
     </section>
   );
